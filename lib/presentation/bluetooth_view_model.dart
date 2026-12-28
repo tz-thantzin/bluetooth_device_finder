@@ -26,6 +26,7 @@ class BluetoothViewModel extends ChangeNotifier {
   final BluetoothRepository _repository;
   late final List<StreamSubscription<void>> _subscriptions;
   StreamSubscription<bool>? _connectionSubscription;
+  bool _isDisposed = false;
 
   BluetoothStatus _status = BluetoothStatus.checking;
   BluetoothStatus get status => _status;
@@ -49,18 +50,18 @@ class BluetoothViewModel extends ChangeNotifier {
 
   Future<void> turnOnBluetooth() => _run(
     _repository.turnOn,
-    onError: 'Bluetooth is still off. Turn it on in your phone settings.',
+    errorMessage: 'Bluetooth is still off. Turn it on in your phone settings.',
   );
 
   Future<void> startScan() => _run(
     _repository.startScan,
-    onError:
+    errorMessage:
         'Could not start the scan. Check that this app may use Bluetooth in '
         'your phone settings.',
   );
 
   Future<void> stopScan() =>
-      _run(_repository.stopScan, onError: 'Could not stop the scan.');
+      _run(_repository.stopScan, errorMessage: 'Could not stop the scan.');
 
   /// Connects to [device]. An open connection to another device is closed.
   Future<void> connect(FoundDevice device) async {
@@ -72,8 +73,9 @@ class BluetoothViewModel extends ChangeNotifier {
         await _repository.disconnect(previousId);
       }
       await _repository.connect(device.id);
+      _connectedId = device.id;
       await _followConnection(device.id);
-    }, onError: 'Could not connect to ${device.displayName}.');
+    }, errorMessage: 'Could not connect to ${device.displayName}.');
 
     _connectingId = null;
     notifyListeners();
@@ -83,7 +85,7 @@ class BluetoothViewModel extends ChangeNotifier {
     if (_connectedId case final deviceId?) {
       await _run(
         () => _repository.disconnect(deviceId),
-        onError: 'Could not disconnect.',
+        errorMessage: 'Could not disconnect.',
       );
     }
   }
@@ -94,14 +96,18 @@ class BluetoothViewModel extends ChangeNotifier {
     _connectionSubscription = _repository.watchConnection(deviceId).listen((
       isConnected,
     ) {
-      _connectedId = isConnected ? deviceId : null;
+      if (isConnected) {
+        _connectedId = deviceId;
+      } else if (_connectedId == deviceId) {
+        _connectedId = null;
+      }
       notifyListeners();
     });
   }
 
   Future<void> _run(
     Future<void> Function() action, {
-    required String onError,
+    required String errorMessage,
   }) async {
     _errorMessage = null;
     notifyListeners();
@@ -109,7 +115,7 @@ class BluetoothViewModel extends ChangeNotifier {
       await action();
     } on Exception catch (error) {
       debugPrint('$error');
-      _errorMessage = onError;
+      _errorMessage = errorMessage;
       notifyListeners();
     }
   }
@@ -119,8 +125,6 @@ class BluetoothViewModel extends ChangeNotifier {
     // A connection attempt can finish after the page is gone.
     if (!_isDisposed) super.notifyListeners();
   }
-
-  bool _isDisposed = false;
 
   @override
   void dispose() {

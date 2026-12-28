@@ -30,10 +30,15 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  /// The first pump delivers the stream event, the second one draws the result.
+  Future<void> showUpdate(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump();
+  }
+
   Future<void> tap(WidgetTester tester, String text) async {
     await tester.tap(find.text(text));
-    await tester.pump();
-    await tester.pump();
+    await showUpdate(tester);
   }
 
   testWidgets('keeps the devices on screen after the scan ends', (
@@ -44,8 +49,7 @@ void main() {
 
     await tap(tester, 'Search');
     repository.devices.add([_speaker, _unnamed]);
-    await tester.pump();
-    await tester.pump();
+    await showUpdate(tester);
     await tap(tester, 'Stop');
 
     expect(find.text('Search'), findsOneWidget);
@@ -67,24 +71,41 @@ void main() {
   ) async {
     await pumpApp(tester, BluetoothStatus.on);
     repository.devices.add([_speaker]);
-    await tester.pump();
-    await tester.pump();
+    await showUpdate(tester);
 
     await tap(tester, 'Connect');
-    await tester.pump();
     expect(find.text('Disconnect'), findsOneWidget);
 
     repository.connection.add(false);
-    await tester.pump();
-    await tester.pump();
+    await showUpdate(tester);
     expect(find.text('Connect'), findsOneWidget);
+  });
+
+  testWidgets('closes the open connection before it opens another', (
+    tester,
+  ) async {
+    await pumpApp(tester, BluetoothStatus.on);
+    repository.devices.add([_speaker]);
+    await showUpdate(tester);
+    await tap(tester, 'Connect');
+
+    // The speaker now shows Disconnect, so only one Connect button is left.
+    repository.devices.add([_speaker, _unnamed]);
+    await showUpdate(tester);
+    await tap(tester, 'Connect');
+
+    expect(repository.calls, [
+      'connect AA:01',
+      'disconnect AA:01',
+      'connect AA:02',
+    ]);
+    expect(find.text('Disconnect'), findsOneWidget);
   });
 
   testWidgets('explains a failed connection', (tester) async {
     await pumpApp(tester, BluetoothStatus.on);
     repository.devices.add([_speaker]);
-    await tester.pump();
-    await tester.pump();
+    await showUpdate(tester);
 
     repository.error = Exception('timeout');
     await tap(tester, 'Connect');
@@ -127,6 +148,9 @@ class _FakeBluetoothRepository implements BluetoothRepository {
   final devices = StreamController<List<FoundDevice>>.broadcast();
   final connection = StreamController<bool>.broadcast();
 
+  /// The connections that were opened and closed, in order.
+  final calls = <String>[];
+
   /// Thrown by the next actions when set.
   Exception? error;
 
@@ -155,10 +179,14 @@ class _FakeBluetoothRepository implements BluetoothRepository {
   Future<void> stopScan() => _act(() => scanning.add(false));
 
   @override
-  Future<void> connect(String deviceId) => _act(() {});
+  Future<void> connect(String deviceId) =>
+      _act(() => calls.add('connect $deviceId'));
 
   @override
-  Future<void> disconnect(String deviceId) => _act(() => connection.add(false));
+  Future<void> disconnect(String deviceId) => _act(() {
+    calls.add('disconnect $deviceId');
+    connection.add(false);
+  });
 
   Future<void> _act(void Function() action) async {
     if (error case final error?) throw error;

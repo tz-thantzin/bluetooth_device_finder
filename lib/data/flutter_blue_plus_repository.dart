@@ -37,11 +37,18 @@ class FlutterBluePlusRepository implements BluetoothRepository {
       for (final result in results)
         FoundDevice(
           id: result.device.remoteId.str,
-          name: result.device.platformName,
+          name: _nameOf(result),
           rssi: result.rssi,
         ),
     ],
   );
+
+  /// The system may not know the name of a device it sees for the first time.
+  /// The device can still send its name during the scan.
+  String _nameOf(ScanResult result) {
+    final systemName = result.device.platformName;
+    return systemName.isEmpty ? result.advertisementData.advName : systemName;
+  }
 
   @override
   Stream<bool> watchConnection(String deviceId) => BluetoothDevice.fromId(
