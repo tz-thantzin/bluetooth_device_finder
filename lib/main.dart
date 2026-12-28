@@ -1,27 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:bluetooth_device_finder/app.dart';
+import 'package:bluetooth_device_finder/data/flutter_blue_plus_repository.dart';
+import 'package:bluetooth_device_finder/presentation/bluetooth_view_model.dart';
+import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
-
-import 'view/bluetooth_init_screen.dart';
-import 'viewmodel/bluetooth_view_model.dart';
 
 void main() {
   runApp(
     ChangeNotifierProvider(
-      create: (_) => BluetoothViewModel(),
-      child: const MyApp(),
+      create: (_) => BluetoothViewModel(FlutterBluePlusRepository()),
+      child: const App(),
     ),
   );
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Bluetooth Demo',
-      home: const BluetoothInitScreen(),
-    );
-  }
 }
